@@ -228,6 +228,12 @@ class aiorunner:
         ProcessPoolExecutor are terminated; another executor is asked to
         cancel its futures. Results of tasks that were running are lost.
         """
+        # The background tasks end first, so the failures the shutdown
+        # causes reach no future: nobody would read them, and asyncio logs
+        # each unread one as "Future exception was never retrieved".
+        asyncio.run_coroutine_threadsafe(
+            self._cancel_tasks(), self._loop
+        ).result(timeout=10)
         # shutdown() forgets the processes, so collect them first.
         processes = list(
             (getattr(self._executor, "_processes", None) or {}).values()
@@ -235,9 +241,6 @@ class aiorunner:
         self._executor.shutdown(wait=False, cancel_futures=True)
         for process in processes:
             process.terminate()
-        asyncio.run_coroutine_threadsafe(
-            self._cancel_tasks(), self._loop
-        ).result(timeout=10)
         self._loop.call_soon_threadsafe(self._loop.stop)
         self._thread.join()
 

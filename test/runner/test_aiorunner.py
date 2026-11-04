@@ -262,3 +262,38 @@ def test_sigterm_to_a_worker_stops_its_md_program(tmp_path, monkeypatch):
                 os.kill(program, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+class FailAtShutdown(concurrent.futures.Executor):
+    """An executor whose tasks never finish on their own; shutdown fails
+    the running ones, as an executor of remote tasks may."""
+
+    def __init__(self, **kwargs):
+        self.futures = []
+
+    def submit(self, fn, /, *args, **kwargs):
+        future = concurrent.futures.Future()
+        future.set_running_or_notify_cancel()
+        self.futures.append(future)
+        return future
+
+    def shutdown(self, wait=True, *, cancel_futures=False):
+        for future in self.futures:
+            future.set_exception(RuntimeError("cancelled at shutdown"))
+
+
+def test_cancel_leaves_no_unretrieved_exception(caplog):
+    """cancel() ends the moves in flight without passing their failure to
+    futures nobody reads: asyncio would log each one as "Future exception
+    was never retrieved" when it is collected."""
+    import gc
+
+    runner = aiorunner({}, 2, executor_factory=FailAtShutdown)
+    runner.set_task(sleeping)
+    runner.start()
+    futures = [runner.submit_work({}) for _ in range(2)]
+    runner.cancel()
+    assert not any(future.done() for future in futures)
+    del futures
+    gc.collect()
+    assert "never retrieved" not in caplog.text
