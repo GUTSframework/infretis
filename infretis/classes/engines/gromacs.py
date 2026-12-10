@@ -81,6 +81,10 @@ TRR_DATA_ITEMS = (
 )
 
 
+# The mdrun command for a run without `[runner] wmdrun` (see `set_mdrun`).
+MDRUN_VARIABLE = "GUTSRUN_MDRUN"
+
+
 class GromacsEngine(EngineBase):
     """A class for interfacing GROMACS.
 
@@ -632,8 +636,19 @@ class GromacsEngine(EngineBase):
         return confout, energy
 
     def set_mdrun(self, md_items: Dict[str, Any]) -> None:
-        """Set the worker terminal command to execute."""
-        base = md_items["wmdrun"]
+        """Set the worker terminal command to execute.
+
+        The mdrun command is the worker's entry of `[runner] wmdrun`. Without
+        `wmdrun`, it is the command in the environment variable
+        GUTSRUN_MDRUN, which the gutsrun launcher builds from each move's
+        resources; without that either, `<gmx> mdrun`, and GROMACS picks
+        the number of ranks and threads itself.
+        """
+        base = (
+            md_items.get("wmdrun")
+            or os.environ.get(MDRUN_VARIABLE)
+            or f"{self.gmx} mdrun"
+        )
         self.mdrun = base + " -s {} -deffnm {} -c {}"
         self.exe_dir = md_items["exe_dir"]
 
