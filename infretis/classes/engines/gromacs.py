@@ -643,10 +643,17 @@ class GromacsEngine(EngineBase):
         GUTSRUN_MDRUN, which the gutsrun launcher builds from each move's
         resources; without that either, `<gmx> mdrun`, and GROMACS picks
         the number of ranks and threads itself.
+
+        Environment variables in GUTSRUN_MDRUN are expanded here, in the
+        process that runs the move: the command may name values that only
+        exist there, such as the node file of a multi-node HQ task
+        (`srun --nodefile=$HQ_NODE_FILE ...`). mdrun starts without a
+        shell, which would otherwise expand them.
         """
+        from_env = os.environ.get(MDRUN_VARIABLE)
         base = (
             md_items.get("wmdrun")
-            or os.environ.get(MDRUN_VARIABLE)
+            or (os.path.expandvars(from_env) if from_env else None)
             or f"{self.gmx} mdrun"
         )
         self.mdrun = base + " -s {} -deffnm {} -c {}"

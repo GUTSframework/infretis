@@ -35,3 +35,16 @@ def test_without_either_gmx_mdrun(engine, monkeypatch) -> None:
     monkeypatch.delenv(MDRUN_VARIABLE, raising=False)
     engine.set_mdrun({"exe_dir": "x"})
     assert engine.mdrun == "echo mdrun -s {} -deffnm {} -c {}"
+
+
+def test_the_environment_variables_in_it_are_expanded(
+    engine, monkeypatch
+) -> None:
+    monkeypatch.setenv("HQ_NODE_FILE", "/task/nodes")
+    monkeypatch.setenv(
+        MDRUN_VARIABLE, "srun --nodefile=$HQ_NODE_FILE gmx_mpi mdrun"
+    )
+    engine.set_mdrun({"exe_dir": "x"})
+    assert engine.mdrun == (
+        "srun --nodefile=/task/nodes gmx_mpi mdrun -s {} -deffnm {} -c {}"
+    )
